@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Verify tag matches project version
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content src/TaskManagerPlus/TaskManagerPlus.csproj
+          $version = ($project.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
+          if (-not $version) { throw "TaskManagerPlus.csproj has no <Version> element." }
+          $tag = "${{ github.ref_name }}"
+          if ($tag -cne "v$version") {
+            throw "Release tag '$tag' must be 'v$version' to match <Version> in TaskManagerPlus.csproj."
+          }
+
+      - name: Publish self-contained single-file exe
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content src/TaskManagerPlus/TaskManagerPlus.csproj
+          $version = ($project.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
+          dotnet publish src/TaskManagerPlus/TaskManagerPlus.csproj -c Release -r win-x64 --self-contained true "-p:Version=$version" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o publish
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
+          if (-not (Test-Path publish/TaskManagerPlus.exe)) { throw "publish/TaskManagerPlus.exe was not produced." }
+          $hash = (Get-FileHash publish/TaskManagerPlus.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $line = "$hash  TaskManagerPlus.exe`n"
+          $shaPath = Join-Path (Get-Location).Path "publish/TaskManagerPlus.exe.sha256"
+          [System.IO.File]::WriteAllText($shaPath, $line, (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release create "$tag" publish/TaskManagerPlus.exe publish/TaskManagerPlus.exe.sha256 --title "Task Manager Plus $tag" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }

@@ -29,6 +29,26 @@ public partial class App : Application
         // unelevated program could have set to steer this elevated app's tools (see the class).
         ProcessEnvironmentHardening.Apply();
 
+        // Update helper mode (started by UpdateInstallerService from the staging folder): runs
+        // before AppPaths/CLI/UI because the helper only swaps the installed exe and relaunches it.
+        if (UpdateApplyService.TryRunFromArgs(e.Args) is { } applyResult)
+        {
+            if (applyResult.Error is { } applyError)
+            {
+                try
+                {
+                    MessageBox.Show(applyError, "Task Manager Plus - Update Failed",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                catch { /* reporting is best-effort; exiting is what matters */ }
+            }
+            Shutdown(applyResult.ExitCode);
+            return;
+        }
+
+        // Normal startup: remove the .old/.update-new leftovers from a successful swap.
+        UpdateApplyService.CleanupOldInstallFiles();
+
         // App-wide safety net: this app has no logging framework, so an unhandled exception on
         // the UI thread otherwise hard-crashes the whole process with no chance to save work
         // (e.g. an in-progress log/snapshot). Surfacing it via MessageBox and marking e.Handled

@@ -37,8 +37,13 @@ public sealed class UiPreferences
     /// changes for anyone who hasn't opted in.</summary>
     public bool PlainEnglishMode { get; set; }
 
-    /// <summary>#999: hard-disables exactly three outbound calls - PublicIpLookupService.LookupAsync,
-    /// UpdateCheckService.CheckForNewerReleaseAsync (including the automatic startup check) and
+    /// <summary>Checks GitHub Releases once at startup (and only on the manual Check for updates
+    /// button otherwise). Turning it off still allows manual checks; on by default.</summary>
+    public bool AutoUpdateCheck { get; set; } = true;
+
+    /// <summary>#999: hard-disables exactly four outbound calls - PublicIpLookupService.LookupAsync,
+    /// UpdateCheckService.CheckLatestReleaseAsync (including the automatic startup check),
+    /// UpdateInstallerService.DownloadAndStageAsync (the user-approved update download) and
     /// TracerouteService.RunAsync. Everything else (connectivity checks, the Network tab's other
     /// tests, the PAC fetch, the Troubleshoot/Stability/Windows Health reachability checks, "Learn
     /// more" links) still runs - see NetworkActivityCatalogService's remarks for why. Off by default.</summary>

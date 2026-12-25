@@ -319,16 +319,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Round 12, #88: read-only GitHub Releases update check, notify-only - see
-    /// UpdateCheckService's remarks. Checked once on startup (Task.Run, no polling) rather than
-    /// repeated, since a new release doesn't appear mid-session.</summary>
-    private string? _updateAvailableText;
-    public string? UpdateAvailableText { get => _updateAvailableText; private set => SetProperty(ref _updateAvailableText, value); }
-
-    private string _updateUrl = "https://github.com/MasstarVT/TaskManagerPlus/releases/latest";
-    public string UpdateUrl { get => _updateUrl; private set => SetProperty(ref _updateUrl, value); }
-
-    public RelayCommand OpenUpdateUrlCommand { get; }
+    /// <summary>GitHub Releases update check/download/restart state - see AppUpdateViewModel's
+    /// remarks. Lives here because the update banner spans every tab and the Settings drawer's
+    /// UPDATES block reaches it via AncestorType=Window.</summary>
+    public AppUpdateViewModel Update { get; }
 
     // suggestions.md #997: "N unattended scans since you last looked, M new findings" - computed
     // once at startup (UnattendedScanService.CheckAndMarkSeen, a plain file-tracker comparison, not
@@ -452,15 +446,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ToggleSettingsCommand = new RelayCommand(_ => IsSettingsOpen = !IsSettingsOpen);
         ToggleMiniDashboardCommand = new RelayCommand(_ => ToggleMiniDashboard());
 
-        // UpdateUrl comes from a network response - ExternalLinkService only hands an http/https
-        // URL to ShellExecute, never a path this elevated process would run. Best-effort either
-        // way; the banner text still shows the version.
-        OpenUpdateUrlCommand = new RelayCommand(_ =>
-        {
-            // Couldn't open the browser: the link is copied instead and the banner says so.
-            if (ExternalLinkService.OpenUrlOrCopy(UpdateUrl) is { } fallback) UpdateAvailableText = fallback;
-        });
-        _ = CheckForUpdateAsync();
+        Update = new AppUpdateViewModel(_uiPreferences, () => UiPreferencesService.Save(_uiPreferences));
+        Update.StartAutomaticCheckIfEnabled();
 
         // suggestions.md #997: one file-tracker comparison at startup - a directory listing plus
         // a JSON read per scan folder since the last launch (a week away means seven), so it runs
@@ -698,18 +685,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             RemoteMonitor.Stop();
         }
         OnPropertyChanged(nameof(RemoteMonitorStatusText));
-    }
-
-    /// <summary>#88: fires once at startup - see UpdateCheckService's remarks for why this is
-    /// safe to await inline (network I/O is already async; a slow/offline check just leaves
-    /// UpdateAvailableText null rather than blocking anything).</summary>
-    private async Task CheckForUpdateAsync()
-    {
-        var (tag, url) = await UpdateCheckService.CheckForNewerReleaseAsync();
-        if (tag is null) return;
-
-        UpdateAvailableText = $"A newer version is available: {tag}";
-        if (!string.IsNullOrWhiteSpace(url)) UpdateUrl = url!;
     }
 
     /// <summary>#997: CheckAndMarkSeen never throws (null on any failure); the result lands back

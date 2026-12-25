@@ -11,9 +11,10 @@ namespace TaskManagerPlus.Services;
 /// derived" tradeoff RemediationActionCatalog's own action list already takes.
 ///
 /// ----- The Offline-mode boundary (also stated on the disclosure page itself) -----
-/// UiPreferences.OfflineMode gates exactly three calls: PublicIpLookupService, UpdateCheckService
-/// (including its once-at-startup automatic check), and TracerouteService. It deliberately does
-/// NOT gate:
+/// UiPreferences.OfflineMode gates exactly four calls: PublicIpLookupService, UpdateCheckService
+/// (including its once-at-startup automatic check), UpdateInstallerService's user-approved update
+/// download (TaskManagerPlus.exe + its SHA-256 checksum), and TracerouteService. It deliberately
+/// does NOT gate:
 ///   - A "Learn more" (#992) or "Read more (offline)" (#993) link/button - opening either hands a
 ///     URL/file path to the OS's own default browser via ExternalLinkService; the app itself makes
 ///     no network connection there at all, the browser does, exactly like clicking any other link
@@ -49,8 +50,15 @@ public static class NetworkActivityCatalogService
         new()
         {
             Name = "Update check",
-            Trigger = "Once automatically at app startup, plus never again this session",
-            Destination = "https://api.github.com/repos/MasstarVT/TaskManagerPlus/releases/latest",
+            Trigger = "Once automatically at app startup when auto-update checking is enabled (Settings drawer), plus the Settings drawer's \"Check for updates\" button",
+            Destination = UpdateCheckService.ApiUrl,
+            GatedByOfflineMode = true,
+        },
+        new()
+        {
+            Name = "Update download",
+            Trigger = "Update banner's \"Download & install\" button (only on click, never automatic)",
+            Destination = "The release's TaskManagerPlus.exe asset and TaskManagerPlus.exe.sha256 checksum from github.com (redirects to *.githubusercontent.com)",
             GatedByOfflineMode = true,
         },
         new()

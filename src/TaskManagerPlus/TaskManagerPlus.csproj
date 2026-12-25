@@ -46,6 +46,8 @@
          Only surfaced once the TFM above named an explicit Windows version, which is what enables
          these WinForms analyzers. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- Default local build version; release.yml overrides it from the pushed vX.Y.Z tag. -->
+    <Version>1.0.0</Version>
     <AssemblyName>TaskManagerPlus</AssemblyName>
     <RootNamespace>TaskManagerPlus</RootNamespace>
   </PropertyGroup>

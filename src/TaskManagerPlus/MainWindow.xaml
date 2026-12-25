@@ -116,16 +116,29 @@
                 </TextBlock>
             </Grid>
 
-            <!-- Round 12, #88: read-only GitHub Releases update check - notify-only, collapsed
-                 whenever no newer release was found (offline, rate-limited, or already current -
-                 see MainViewModel.CheckForUpdateAsync/UpdateCheckService's remarks). -->
+            <!-- GitHub Releases update banner - collapsed whenever AppUpdateViewModel has no
+                 banner text (up to date, offline, auto check failed, or nothing checked yet).
+                 Shows update available/download progress/ready to restart/errors. -->
             <Border Background="{DynamicResource AccentMutedBrush}" BorderBrush="{DynamicResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="20,6"
-                    Visibility="{Binding UpdateAvailableText, Converter={StaticResource NullToVisibilityConverter}}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding UpdateAvailableText}" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontBody}" VerticalAlignment="Center" />
-                    <Button Content="View release" Command="{Binding OpenUpdateUrlCommand}" Cursor="Hand" Margin="12,0,0,0"
-                            Padding="8,3" Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontBody}" />
-                </StackPanel>
+                    Visibility="{Binding Update.BannerText, Converter={StaticResource NullToVisibilityConverter}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{Binding Update.BannerText}" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontBody}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="View release" Command="{Binding Update.OpenReleaseUrlCommand}" Cursor="Hand"
+                                Padding="8,3" Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontBody}" />
+                        <Button Content="Download &amp; install" Command="{Binding Update.InstallUpdateCommand}" Cursor="Hand" Margin="8,0,0,0"
+                                Padding="8,3" Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontBody}"
+                                Visibility="{Binding Update.CanInstall, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <Button Content="Restart now" Command="{Binding Update.RestartToApplyCommand}" Cursor="Hand" Margin="8,0,0,0"
+                                Padding="8,3" Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource FontBody}"
+                                Visibility="{Binding Update.CanRestart, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </StackPanel>
+                </Grid>
             </Border>
 
             <!-- #726: persistent safe-mode banner - visible on every tab (this is part of the

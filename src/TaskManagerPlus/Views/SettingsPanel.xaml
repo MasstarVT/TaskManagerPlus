@@ -353,6 +353,32 @@
                     <Run Text="{Binding DataContext.AppPathsModeText, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneTime}" FontWeight="SemiBold" />
                 </TextBlock>
 
+                <TextBlock Text="UPDATES" FontSize="{StaticResource FontCaption}" FontWeight="Bold" Foreground="{DynamicResource TextTertiaryBrush}"
+                           Margin="0,0,0,14" />
+                <!-- Manual/auto check + download state lives on MainViewModel.Update; the top
+                     banner carries Download & install / Restart now. -->
+                <StackPanel Margin="0,0,0,20">
+                    <CheckBox Content="Check for updates on startup"
+                              IsChecked="{Binding DataContext.Update.AutoUpdateCheckEnabled, RelativeSource={RelativeSource AncestorType=Window}}" />
+                    <TextBlock Text="{Binding DataContext.Update.VersionText, RelativeSource={RelativeSource AncestorType=Window}}"
+                               Style="{StaticResource SubStat}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                    <Button Content="Check for updates" HorizontalAlignment="Left" Padding="10,4"
+                            Command="{Binding DataContext.Update.CheckForUpdatesCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                    <TextBlock Text="{Binding DataContext.Update.StatusText, RelativeSource={RelativeSource AncestorType=Window}}"
+                               TextWrapping="Wrap" Margin="0,4,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SubStat}">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.Update.StatusText, RelativeSource={RelativeSource AncestorType=Window}}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+
                 <TextBlock Text="LEAK ALERTS" FontSize="{StaticResource FontCaption}" FontWeight="Bold" Foreground="{DynamicResource TextTertiaryBrush}"
                            Margin="0,0,0,14" />
                 <TextBlock Text="Fires a toast the first time a process crosses one of these, edge-triggered the same way the CPU/Memory/temperature thresholds on the Summary tab work. Both are 'quick flag, not a verdict' - see the Memory tab's Leak growth summary and Processes tab's Leak slope/Handles columns for the underlying figures."

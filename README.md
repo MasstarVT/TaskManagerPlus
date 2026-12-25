@@ -108,6 +108,32 @@ The executable will be at
 it directly (double-click or from Explorer) will trigger the UAC prompt since
 it's marked `requireAdministrator` in `app.manifest`.
 
+## Auto-updates
+
+Task Manager Plus checks GitHub Releases for a newer version once at startup
+by default; turn that off with **Check for updates on startup** in the
+Settings drawer, which also has a manual **Check for updates** button and
+shows the installed version. When a release includes a `TaskManagerPlus.exe`
+asset and its `.sha256` checksum, the update banner offers **Download &
+install**: the executable is saved to an admin-only staging folder, its
+SHA-256 is verified, and the swap happens on restart. A release without that
+asset only offers **View release**. In-place install works only from the
+published single-file `TaskManagerPlus.exe` (a framework-dependent local
+build offers **View release** instead). Updates require the release asset,
+and the Smart App Control caveat for unsigned local builds below applies to
+downloaded builds too.
+
+## Publishing a release
+
+1. Bump `<Version>` in `src/TaskManagerPlus/TaskManagerPlus.csproj`.
+2. Commit the change and tag it `vX.Y.Z`, matching that version exactly.
+3. Push the tag (`git push origin vX.Y.Z`).
+
+The `.github/workflows/release.yml` workflow fails if the tag doesn't match
+`<Version>`, publishes a self-contained single-file `win-x64` executable,
+writes `TaskManagerPlus.exe.sha256`, and creates the GitHub release with both
+assets attached.
+
 ## Troubleshooting: "Application Control policy has blocked this file"
 
 If the app was working and then suddenly won't launch (crashes instantly,
