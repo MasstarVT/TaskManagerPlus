@@ -1,0 +1,27 @@
+[package]
+name = "tmp-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+tmp-core = { path = "../tmp-core" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+sysinfo = "=0.30.13"
+winreg = "0.52"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_System_Services",
+    "Win32_System_IO",
+    "Win32_System_SystemInformation",
+    "Win32_Storage_FileSystem",
+    "Win32_Security",
+] }
+
+[dev-dependencies]
+tempfile = "3"
