@@ -1,23 +1,12 @@
-## .NET / Visual Studio
-bin/
-obj/
-*.user
-.vs/
+# Rust build output
+/target/
+**/*.rs.bk
 
-## Rider / VS Code
+# IDE / editors
 .idea/
 .vscode/
+*.user
 
-## OS cruft
+# OS cruft
 Thumbs.db
 Desktop.ini
-
-## Local notes
-suggestions.md
-
-# Claude Code local session data — but project skills are shared, so commit those.
-# (A dir excluded with a trailing-slash pattern can't be re-included from inside,
-# hence .claude/* plus the negations.)
-.claude/*
-!.claude/skills/
-graphify-out/
