@@ -53,3 +53,18 @@ command. `--portable` stores settings next to the executable.
   rename and the reparse-point guard in `paths.rs`.
 - No C#/.NET, XAML or PowerShell app code lives in this repo. Release binaries are built by
   `.github/workflows/release.yml` on `v*` tags; CI runs tests, clippy and a release build.
+
+## Graphify knowledge graph
+
+- Keep the repo's `graphify-out/` knowledge graph present and up to date. If `graphify-out/`
+  is missing or empty, run the graphify skill to create it; if it exists, run its incremental
+  update after code changes (`graphify update .`). `graphify-out/` is gitignored and is never
+  committed.
+
+## Finishing work
+
+- Keep this `AGENTS.md` current; if a `CLAUDE.md` exists, update it to match this file.
+- Ensure tests and Clippy pass locally before committing.
+- As the last step of every task, refresh graphify, commit and push the finished changes to
+  GitHub, then watch the triggered GitHub Actions runs and fix any failures before reporting
+  done.
