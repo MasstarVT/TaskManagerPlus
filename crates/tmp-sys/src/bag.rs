@@ -122,6 +122,7 @@ mod tests {
         LiveMetrics {
             sampled_at: chrono::Utc::now(),
             cpu_percent: 42.0,
+            cpu_per_core_percent: vec![42.0],
             cpu_clock_ghz: 3.5,
             mem_percent: 55.0,
             mem_available_percent: 45.0,
@@ -158,6 +159,7 @@ mod tests {
             dirty_label: "D:".into(),
             network_receive_bps: 1234.0,
             network_send_bps: 567.0,
+            network_interfaces: vec![],
             network_has_errors: Some(false),
             services_failed_count: 2,
             services_available: true,

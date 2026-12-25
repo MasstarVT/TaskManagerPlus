@@ -6,13 +6,14 @@ use std::collections::VecDeque;
 use std::fs;
 use std::path::Path;
 use tmp_core::theme::{resolve_palette, Palette, THEME_MODES};
+use tmp_sys::events::EventRecord;
 use tmp_sys::processes::{sort_processes, ProcessRow, ProcessSort};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TabDef {
     pub group: &'static str,
     pub leaf: &'static str,
-    /// True when this tab has a real view; false shows a placeholder.
+    /// True when this tab has a real view.
     pub implemented: bool,
 }
 
@@ -28,12 +29,12 @@ const SUMMARY_TABS: &[TabDef] = &[TabDef {
 }];
 
 const HARDWARE_TABS: &[TabDef] = &[
-    TabDef { group: "Hardware", leaf: "CPU", implemented: false },
-    TabDef { group: "Hardware", leaf: "Memory", implemented: false },
-    TabDef { group: "Hardware", leaf: "Storage", implemented: false },
-    TabDef { group: "Hardware", leaf: "Network", implemented: false },
-    TabDef { group: "Hardware", leaf: "GPU", implemented: false },
-    TabDef { group: "Hardware", leaf: "Energy & Thermals", implemented: false },
+    TabDef { group: "Hardware", leaf: "CPU", implemented: true },
+    TabDef { group: "Hardware", leaf: "Memory", implemented: true },
+    TabDef { group: "Hardware", leaf: "Storage", implemented: true },
+    TabDef { group: "Hardware", leaf: "Network", implemented: true },
+    TabDef { group: "Hardware", leaf: "GPU", implemented: true },
+    TabDef { group: "Hardware", leaf: "Energy & Thermals", implemented: true },
 ];
 
 const ACTIVITY_TABS: &[TabDef] = &[
@@ -44,21 +45,21 @@ const ACTIVITY_TABS: &[TabDef] = &[
 
 const SYSTEM_TABS: &[TabDef] = &[
     TabDef { group: "System", leaf: "System", implemented: true },
-    TabDef { group: "System", leaf: "Devices & Drivers", implemented: false },
-    TabDef { group: "System", leaf: "Windows Health", implemented: false },
+    TabDef { group: "System", leaf: "Devices & Drivers", implemented: true },
+    TabDef { group: "System", leaf: "Windows Health", implemented: true },
 ];
 
 const DIAGNOSTICS_TABS: &[TabDef] = &[
-    TabDef { group: "Diagnostics", leaf: "Troubleshoot", implemented: false },
-    TabDef { group: "Diagnostics", leaf: "Responsiveness", implemented: false },
-    TabDef { group: "Diagnostics", leaf: "Stability", implemented: false },
-    TabDef { group: "Diagnostics", leaf: "Events", implemented: false },
+    TabDef { group: "Diagnostics", leaf: "Troubleshoot", implemented: true },
+    TabDef { group: "Diagnostics", leaf: "Responsiveness", implemented: true },
+    TabDef { group: "Diagnostics", leaf: "Stability", implemented: true },
+    TabDef { group: "Diagnostics", leaf: "Events", implemented: true },
 ];
 
 const SECURITY_TABS: &[TabDef] = &[TabDef {
     group: "Security",
     leaf: "Security",
-    implemented: false,
+    implemented: true,
 }];
 
 pub const GROUPS: &[GroupDef] = &[
@@ -208,6 +209,60 @@ impl ServiceStateFilter {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventLevelFilter {
+    All,
+    Critical,
+    Error,
+    Warning,
+}
+
+impl EventLevelFilter {
+    pub const ALL: [EventLevelFilter; 4] = [
+        Self::All,
+        Self::Critical,
+        Self::Error,
+        Self::Warning,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Critical => "Critical",
+            Self::Error => "Error",
+            Self::Warning => "Warning",
+        }
+    }
+
+    pub fn matches(self, level: &str) -> bool {
+        match self {
+            Self::All => true,
+            other => level.eq_ignore_ascii_case(other.label()),
+        }
+    }
+}
+
+/// Filters event records by level and a case-insensitive provider/channel/summary/ID match.
+pub fn filter_event_records(
+    records: &[EventRecord],
+    filter: &str,
+    level: EventLevelFilter,
+) -> Vec<EventRecord> {
+    let needle = filter.trim().to_ascii_lowercase();
+    records
+        .iter()
+        .filter(|r| {
+            level.matches(&r.level)
+                && (needle.is_empty()
+                    || r.provider.to_ascii_lowercase().contains(&needle)
+                    || r.channel.to_ascii_lowercase().contains(&needle)
+                    || r.summary.to_ascii_lowercase().contains(&needle)
+                    || r.event_id.to_string().contains(&needle))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Filters process rows by a case-insensitive name/path substring and sorts them.
 pub fn filter_and_sort_processes(
     rows: &[ProcessRow],
@@ -258,6 +313,23 @@ impl History {
     pub fn ram_f64(&self) -> Vec<f64> {
         self.ram.iter().map(|v| *v as f64).collect()
     }
+
+    /// Number of most-recent consecutive samples at or above `threshold`.
+    pub fn cpu_streak_above(&self, threshold: f32) -> usize {
+        self.cpu
+            .iter()
+            .rev()
+            .take_while(|&&v| v >= threshold)
+            .count()
+    }
+
+    pub fn peak_cpu(&self) -> f32 {
+        self.cpu.iter().copied().fold(0.0, f32::max)
+    }
+
+    pub fn peak_ram(&self) -> f32 {
+        self.ram.iter().copied().fold(0.0, f32::max)
+    }
 }
 
 #[cfg(test)]
@@ -278,9 +350,8 @@ mod tests {
         leaves.sort_unstable();
         leaves.dedup();
         assert_eq!(leaves.len(), count);
-        // Implemented tabs in this pass
-        let implemented: Vec<&str> = tabs.iter().filter(|t| t.implemented).map(|t| t.leaf).collect();
-        assert_eq!(implemented, vec!["Summary", "Processes", "Services", "Startup", "System"]);
+        // Every leaf tab now has a real view.
+        assert!(tabs.iter().all(|t| t.implemented));
     }
 
     #[test]
@@ -392,5 +463,44 @@ mod tests {
         assert_eq!(h.cpu.back().copied(), Some(100.0));
         assert_eq!(h.ram.back().copied(), Some(0.0));
         assert_eq!(h.cpu.len(), HISTORY_CAPACITY);
+    }
+
+    #[test]
+    fn history_streak_and_peaks_use_recent_samples() {
+        let mut h = History::default();
+        h.push(95.0, 40.0);
+        h.push(30.0, 70.0);
+        h.push(91.0, 50.0);
+        h.push(92.0, 60.0);
+        assert_eq!(h.cpu_streak_above(90.0), 2);
+        assert_eq!(h.cpu_streak_above(95.0), 0);
+        assert_eq!(h.peak_cpu(), 95.0);
+        assert_eq!(h.peak_ram(), 70.0);
+    }
+
+    #[test]
+    fn event_filter_matches_level_and_text() {
+        let mk = |provider: &str, event_id: i64, level: &str, summary: &str| EventRecord {
+            channel: "System".into(),
+            provider: provider.into(),
+            event_id,
+            level: level.into(),
+            time_created: None,
+            record_id: 0,
+            summary: summary.into(),
+        };
+        let records = vec![
+            mk("disk", 153, "Error", "controller error"),
+            mk("Microsoft-Windows-Ntfs", 98, "Warning", "dirty bit"),
+            mk("disk", 11, "Critical", "retry failed"),
+        ];
+        let errors = filter_event_records(&records, "", EventLevelFilter::Error);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].event_id, 153);
+        let disk = filter_event_records(&records, "DISK", EventLevelFilter::All);
+        assert_eq!(disk.len(), 2);
+        let by_id = filter_event_records(&records, "98", EventLevelFilter::All);
+        assert_eq!(by_id.len(), 1);
+        assert_eq!(by_id[0].provider, "Microsoft-Windows-Ntfs");
     }
 }

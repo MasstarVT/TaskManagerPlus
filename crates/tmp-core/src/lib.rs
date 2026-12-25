@@ -10,6 +10,7 @@ pub mod csv;
 pub mod event_kb;
 pub mod formatting;
 pub mod health_history;
+pub mod known_drivers;
 pub mod paths;
 pub mod read_only;
 pub mod rules;

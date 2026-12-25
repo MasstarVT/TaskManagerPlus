@@ -3,10 +3,11 @@
 //! Task Manager Plus desktop UI (egui/eframe).
 //!
 //! Six group pills across the top, a leaf tab row for the selected group, a Colors side
-//! panel, and live refreshing views. Working tabs (Summary, Processes, Services, Startup,
-//! System) render real data; the rest show a clearly labelled placeholder.
+//! panel, and live refreshing views. Every leaf tab renders real collected data and marks
+//! metrics without a collector as unknown instead of fabricating values.
 
 mod state;
+mod views;
 
 use chrono::Utc;
 use eframe::egui;
@@ -17,8 +18,10 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 use tmp_core::color::{wcag_relative_luminance, Rgba};
+use tmp_core::event_kb::EventKnowledgeBase;
 use tmp_core::formatting::{format_byte_rate, format_bytes_measured, format_span};
 use tmp_core::health_history::{compute_aggregate, parse_jsonl};
+use tmp_core::known_drivers::KnownProblemDrivers;
 use tmp_core::paths::AppPaths;
 use tmp_core::rules::{
     HealthIssue, HistorySnapshot, RuleEvaluationResult, RuleSeverity, RuleValidationResult,
@@ -26,10 +29,18 @@ use tmp_core::rules::{
 };
 use tmp_core::theme::{Palette, THEME_MODES};
 use tmp_sys::bag::build_metric_bag;
+use tmp_sys::drivers::{self, DeviceRow, DriverServiceRow, FlaggedDriver};
+use tmp_sys::events::{self, EventSnapshot};
+use tmp_sys::gpu::{self, GpuAdapter};
+use tmp_sys::power::{self, PowerStatus};
 use tmp_sys::processes::ProcessSort;
 use tmp_sys::sampler::{LiveMetrics, Sampler};
+use tmp_sys::security::{self, SecuritySnapshot};
 use tmp_sys::startup::{self, StartupItem};
 use tmp_sys::system::{self, SystemSpecs};
+
+const EVENT_LOOKBACK_HOURS: u32 = 168;
+const EVENT_MAX_PER_CHANNEL: usize = 150;
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -167,6 +178,17 @@ struct GuiApp {
     services_failed_only: bool,
     last_update: Option<chrono::DateTime<Utc>>,
     sample_count: u64,
+    known_drivers_path: PathBuf,
+    gpu_adapters: Vec<GpuAdapter>,
+    devices: Vec<DeviceRow>,
+    driver_services: Vec<DriverServiceRow>,
+    flagged_drivers: Vec<FlaggedDriver>,
+    power: PowerStatus,
+    security: SecuritySnapshot,
+    events: EventSnapshot,
+    event_kb: EventKnowledgeBase,
+    event_filter: String,
+    event_level: EventLevelFilter,
 }
 
 impl GuiApp {
@@ -198,7 +220,23 @@ impl GuiApp {
         let (tx, rx) = mpsc::channel();
         spawn_sampler(tx);
 
+        let known_drivers_path = settings_dir.join("known-problem-drivers.json");
+        let _ = tmp_core::known_drivers::seed_if_missing(&known_drivers_path);
+        let known_drivers = KnownProblemDrivers::load(Some(&known_drivers_path));
+        let event_kb = EventKnowledgeBase::load(Some(&settings_dir.join("event-kb-overrides.json")));
+
         Self {
+            known_drivers_path,
+            gpu_adapters: gpu::list_gpu_adapters(),
+            devices: drivers::list_devices(),
+            driver_services: drivers::list_driver_services(),
+            flagged_drivers: drivers::scan_known_problem_drivers(&known_drivers),
+            power: power::power_status(),
+            security: security::collect(),
+            events: events::recent_events(EVENT_MAX_PER_CHANNEL, EVENT_LOOKBACK_HOURS),
+            event_kb,
+            event_filter: String::new(),
+            event_level: EventLevelFilter::All,
             settings_dir,
             theme_path,
             engine,
@@ -1061,42 +1099,6 @@ impl GuiApp {
             });
     }
 
-    fn ui_placeholder(&mut self, ui: &mut egui::Ui, leaf: &str, p: &Palette) {
-        let accent = accent_for(p);
-        ui.vertical_centered(|ui| {
-            ui.add_space(80.0);
-            ui.label(
-                RichText::new(leaf)
-                    .strong()
-                    .size(24.0)
-                    .color(c(p.text_primary)),
-            );
-            ui.add_space(8.0);
-            ui.label(
-                RichText::new(
-                    "This tab is part of the Task Manager Plus feature set but is not implemented yet.",
-                )
-                .color(c(p.text_secondary)),
-            );
-            ui.add_space(8.0);
-            ui.label(
-                RichText::new("Available tabs: Summary, Processes, Services, Startup, System. Health Check is on the Summary tab.")
-                    .size(12.0)
-                    .color(c(p.text_tertiary)),
-            );
-            ui.add_space(12.0);
-            if ui
-                .add(
-                    egui::Button::new(RichText::new("Go to Summary").color(c(p.bg)))
-                        .fill(c(accent))
-                        .rounding(8.0),
-                )
-                .clicked()
-            {
-                self.nav.select_tab_by_name("Summary");
-            }
-        });
-    }
 }
 
 impl eframe::App for GuiApp {
@@ -1152,7 +1154,24 @@ impl eframe::App for GuiApp {
                     "Services" => self.ui_services(ui, &p),
                     "Startup" => self.ui_startup(ui, &p),
                     "System" => self.ui_system(ui, &p),
-                    other => self.ui_placeholder(ui, other, &p),
+                    "CPU" => self.ui_cpu(ui, &p),
+                    "Memory" => self.ui_memory(ui, &p),
+                    "Storage" => self.ui_storage(ui, &p),
+                    "Network" => self.ui_network(ui, &p),
+                    "GPU" => self.ui_gpu(ui, &p),
+                    "Energy & Thermals" => self.ui_energy_thermals(ui, &p),
+                    "Devices & Drivers" => self.ui_devices_drivers(ui, &p),
+                    "Windows Health" => self.ui_windows_health(ui, &p),
+                    "Troubleshoot" => self.ui_troubleshoot(ui, &p),
+                    "Responsiveness" => self.ui_responsiveness(ui, &p),
+                    "Stability" => self.ui_stability(ui, &p),
+                    "Events" => self.ui_events(ui, &p),
+                    "Security" => self.ui_security(ui, &p),
+                    other => {
+                        ui.centered_and_justified(|ui| {
+                            ui.label(format!("Unknown tab: {other}"));
+                        });
+                    }
                 }
             });
     }

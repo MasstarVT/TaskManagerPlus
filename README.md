@@ -15,11 +15,12 @@ cargo clippy --workspace --all-targets
 The release binaries are `target/release/taskmanager-plus.exe` (CLI) and
 `target/release/taskmanager-plus-gui.exe` (desktop GUI).
 
-Tests cover every module: 125 tests across unit tests, the rules-engine integration
-suite (`crates/tmp-core/tests/rules_engine.rs`), CLI end-to-end tests
+Tests cover every module: unit tests, the rules-engine integration suite
+(`crates/tmp-core/tests/rules_engine.rs`), CLI end-to-end tests
 (`crates/tmp-cli/tests/cli.rs`), and GUI state tests (`crates/tmp-gui/src/state.rs`).
 Live collector tests read real Windows data (processes, services, startup entries,
-system inventory) and are read-only.
+system inventory, devices/drivers, GPU adapters, power, security registry flags and
+recent event log records) and are read-only.
 
 ## Desktop GUI
 
@@ -33,21 +34,35 @@ panel (theme family, saturation slider, color-blind-safe alerts, palette swatche
 persisted to `theme-gui.json`), a status bar, live 1-second refresh on a background
 sampler thread, and Ctrl+1..9 shortcuts.
 
-Working tabs:
+All 18 leaf tabs have real views:
 
 - **Summary** — CPU/Memory/Services/Network/Storage/System tiles with CPU and memory
   sparklines, the live Health Check card with findings, evidence, suggested actions,
   could-not-check and suppressed lists, and top processes.
+- **CPU, Memory, Storage, Network** — live usage, sparklines, per-core bars, per-interface
+  rates and volume tables.
+- **GPU** — installed display adapters and driver versions from the registry, with live
+  utilization/VRAM/temperature marked unknown.
+- **Energy & Thermals** — AC/battery/charging status and active power plan, with thermal
+  sensors marked unknown because no sensor backend is included.
 - **Processes** — filter, sort by CPU/Memory/Name/PID, full table.
 - **Services** — state filter, failed-only filter, table.
 - **Startup** — refreshable table of Run/RunOnce entries and Startup folders.
 - **System** — OS/CPU/memory inventory and volume usage bars.
-
-The other 13 leaf tabs show a clearly labelled "not implemented yet" placeholder with a
-button back to Summary.
+- **Devices & Drivers** — present PnP devices, installed kernel driver services, and a
+  known-problem driver file scan against the editable settings copy.
+- **Windows Health** — OS build, reboot pending, Defender process state, Windows Update
+  service state, failed services, dirty volumes, firewall/Secure Boot summaries and recent
+  critical/error events.
+- **Troubleshoot, Responsiveness, Stability, Events** — Health Check findings plus a live
+  diagnostics checklist, history-window responsiveness assessment, stability/event tables,
+  and filterable System/Application event log records explained by the Event knowledge base.
+- **Security** — Defender process and real-time protection state, firewall profiles, UAC
+  and Secure Boot, with unreadable/uncollected values shown as unknown.
 
 The app works unelevated and degrades honestly: for example the NTFS dirty-bit query
-shows "unknown" when access is denied.
+shows "unknown" when access is denied, and metrics without a collector say so instead of
+fabricating zeros.
 
 ## CLI
 
@@ -87,10 +102,10 @@ taskmanager-plus events lookup Microsoft-Windows-Ntfs 98
 
 | Crate | Contents |
 |---|---|
-| `tmp-core` | Pure logic, no Windows calls: `formatting` (bytes/rates/span ladders), `csv` (quoted CSV splitter), `color` + `theme` (HSL saturation, WCAG luminance/contrast, seven palette families, color-blind-safe alert triples), `rules` (the JSON rules engine), `health_history` (aggregate-over-history), `event_kb` (bundled Event ID knowledge base + overrides), `paths` (normal/portable/technician mode, atomic + reparse-guarded writes), `read_only` |
-| `tmp-sys` | Windows collectors: `processes`, `services` (Win32 SCM `EnumServicesStatusExW` + `QueryServiceConfigW`), `startup` (registry + Startup folders + StartupApproved), `system` (registry OS/CPU, disks, NTFS dirty bit via `DeviceIoControl`), `sampler` (live metrics), `bag` (rules metric bag + unavailable-metric set) |
+| `tmp-core` | Pure logic, no Windows calls: `formatting` (bytes/rates/span ladders), `csv` (quoted CSV splitter), `color` + `theme` (HSL saturation, WCAG luminance/contrast, seven palette families, color-blind-safe alert triples), `rules` (the JSON rules engine), `health_history` (aggregate-over-history), `event_kb` (bundled Event ID knowledge base + overrides), `known_drivers` (bundled/seeded known-problem driver list + version matching), `paths` (normal/portable/technician mode, atomic + reparse-guarded writes), `read_only` |
+| `tmp-sys` | Windows collectors: `processes`, `services` (Win32 SCM `EnumServicesStatusExW` + `QueryServiceConfigW`), `startup` (registry + Startup folders + StartupApproved), `system` (registry OS/CPU, disks, NTFS dirty bit via `DeviceIoControl`), `sampler` (live metrics including per-core CPU and per-interface network rates), `bag` (rules metric bag + unavailable-metric set), `gpu`, `power`, `security`, `drivers` (SetupAPI devices, kernel driver services, known-problem file scan), `events` (wevtapi System/Application queries) |
 | `tmp-cli` | `taskmanager-plus` CLI binary, report rendering (Markdown/HTML), integration tests |
-| `tmp-gui` | `taskmanager-plus-gui` desktop app (egui/eframe), testable `state` module, live tabs |
+| `tmp-gui` | `taskmanager-plus-gui` desktop app (egui/eframe), testable `state` module, all 18 tab views in `main.rs` + `views.rs` |
 
 Bundled resources under `crates/tmp-core/resources` (built-in rule pack, Event ID knowledge
 base, pool-tag list, known-problem-driver seed list) are embedded into the binary. Rules
@@ -128,7 +143,7 @@ alert modes.
 ## Not implemented yet
 
 Interactive controls (process actions, service control, startup toggles, remediation
-execution, registry change journal, restore points, quarantine), the remaining 13 tabs'
-views and diagnostics (Events, Stability, Security, Troubleshoot, Responsiveness, Devices
-& Drivers, Windows Health, GPU, Energy & Thermals), CSV logging, remote monitor, tray hotkey
-and auto-update.
+execution, registry change journal, restore points, quarantine), live GPU performance
+counters/VRAM/temperature, thermal and fan sensors, SMART/NVMe health, hard-fault and disk
+busy PDH counters, network adapter error counters, WMI SecurityCenter2 antivirus inventory,
+CSV logging, remote monitor, tray hotkey and auto-update.

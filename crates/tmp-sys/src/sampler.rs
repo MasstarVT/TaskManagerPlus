@@ -5,13 +5,26 @@ use crate::services::{self, ServiceRow};
 use crate::system::{self, VolumeInfo};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::time::Instant;
 use sysinfo::{Disks, Networks, System};
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NetworkInterfaceInfo {
+    pub name: String,
+    pub mac_address: String,
+    pub receive_bps: f64,
+    pub send_bps: f64,
+    pub total_received_bytes: u64,
+    pub total_transmitted_bytes: u64,
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct LiveMetrics {
     pub sampled_at: DateTime<Utc>,
     pub cpu_percent: f64,
+    /// Usage percent for each logical CPU, in core order.
+    pub cpu_per_core_percent: Vec<f64>,
     pub cpu_clock_ghz: f64,
     pub mem_percent: f64,
     pub mem_available_percent: f64,
@@ -32,6 +45,8 @@ pub struct LiveMetrics {
     pub dirty_label: String,
     pub network_receive_bps: f64,
     pub network_send_bps: f64,
+    /// Per-interface rates and totals from sysinfo's network table.
+    pub network_interfaces: Vec<NetworkInterfaceInfo>,
     /// Network adapter error state (not exposed by sysinfo) - always None (unknown).
     pub network_has_errors: Option<bool>,
     pub services_failed_count: usize,
@@ -60,6 +75,7 @@ pub struct Sampler {
     disks: Disks,
     prev_rx: u64,
     prev_tx: u64,
+    prev_interfaces: HashMap<String, (u64, u64)>,
     prev_instant: Instant,
     cpu_rated_mhz: u32,
 }
@@ -79,6 +95,15 @@ impl Sampler {
         let networks = Networks::new_with_refreshed_list();
         let disks = Disks::new_with_refreshed_list();
         let (prev_rx, prev_tx) = net_totals(&networks);
+        let prev_interfaces = networks
+            .iter()
+            .map(|(name, data)| {
+                (
+                    name.clone(),
+                    (data.total_received(), data.total_transmitted()),
+                )
+            })
+            .collect();
         let cpu_rated_mhz = system::reg_u32(
             "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
             "~MHz",
@@ -90,6 +115,7 @@ impl Sampler {
             disks,
             prev_rx,
             prev_tx,
+            prev_interfaces,
             prev_instant: Instant::now(),
             cpu_rated_mhz,
         }
@@ -120,9 +146,44 @@ impl Sampler {
         let send_bps = tx.saturating_sub(self.prev_tx) as f64 / elapsed_secs;
         self.prev_rx = rx;
         self.prev_tx = tx;
+
+        let mut network_interfaces = Vec::new();
+        let mut next_interfaces = HashMap::new();
+        for (name, data) in self.networks.iter() {
+            let total_rx = data.total_received();
+            let total_tx = data.total_transmitted();
+            let (prev_interface_rx, prev_interface_tx) = self
+                .prev_interfaces
+                .get(name)
+                .copied()
+                .unwrap_or((total_rx, total_tx));
+            let mac = data.mac_address();
+            let mac_address = if mac.is_unspecified() {
+                "Unknown".to_string()
+            } else {
+                mac.to_string()
+            };
+            network_interfaces.push(NetworkInterfaceInfo {
+                name: name.clone(),
+                mac_address,
+                receive_bps: total_rx.saturating_sub(prev_interface_rx) as f64 / elapsed_secs,
+                send_bps: total_tx.saturating_sub(prev_interface_tx) as f64 / elapsed_secs,
+                total_received_bytes: total_rx,
+                total_transmitted_bytes: total_tx,
+            });
+            next_interfaces.insert(name.clone(), (total_rx, total_tx));
+        }
+        network_interfaces.sort_by(|a, b| a.name.cmp(&b.name));
+        self.prev_interfaces = next_interfaces;
         self.prev_instant = now_instant;
 
         let cpu_percent = (self.system.global_cpu_info().cpu_usage() as f64).clamp(0.0, 100.0);
+        let cpu_per_core_percent: Vec<f64> = self
+            .system
+            .cpus()
+            .iter()
+            .map(|cpu| (cpu.cpu_usage() as f64).clamp(0.0, 100.0))
+            .collect();
         let total_memory = self.system.total_memory();
         let used_memory = self.system.used_memory();
         let available_memory = self.system.available_memory();
@@ -193,6 +254,7 @@ impl Sampler {
         LiveMetrics {
             sampled_at: Utc::now(),
             cpu_percent,
+            cpu_per_core_percent,
             cpu_clock_ghz,
             mem_percent,
             mem_available_percent,
@@ -208,6 +270,7 @@ impl Sampler {
             dirty_label,
             network_receive_bps: receive_bps,
             network_send_bps: send_bps,
+            network_interfaces,
             network_has_errors: None,
             services_failed_count,
             services_available,
@@ -276,6 +339,8 @@ mod tests {
         let mut sampler = Sampler::new();
         let m = sampler.sample();
         assert!(m.cpu_percent >= 0.0 && m.cpu_percent <= 100.0);
+        assert!(!m.cpu_per_core_percent.is_empty());
+        assert!(m.cpu_per_core_percent.iter().all(|v| (0.0..=100.0).contains(v)));
         assert!(m.cpu_clock_ghz > 0.0);
         assert!(m.total_memory_bytes > 0);
         assert!(m.mem_percent > 0.0 && m.mem_percent <= 100.0);
@@ -312,6 +377,12 @@ mod tests {
         assert!(second.network_receive_bps >= 0.0);
         assert!(second.network_send_bps >= 0.0);
         assert!(second.sampled_at >= _first.sampled_at);
+        for iface in &second.network_interfaces {
+            assert!(!iface.name.is_empty());
+            assert!(!iface.mac_address.is_empty());
+            assert!(iface.receive_bps >= 0.0);
+            assert!(iface.send_bps >= 0.0);
+        }
     }
 
     #[test]
