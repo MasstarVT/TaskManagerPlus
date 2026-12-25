@@ -11,19 +11,12 @@
 Thumbs.db
 Desktop.ini
 
-# Local environment and agent setup (never committed)
+# Local agent configuration, knowledge graph and run output
 .env
 .env.*
-*.env
 AGENTS.md
 CLAUDE.md
 .claude/
 .opencode/
-
-# Tool and test-run output
 graphify-out/
 *.log
-test-out*
-clippy-out*
-test-results/
-coverage/
