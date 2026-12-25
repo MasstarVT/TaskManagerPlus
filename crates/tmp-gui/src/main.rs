@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 //! Task Manager Plus desktop UI (egui/eframe).
 //!
 //! Six group pills across the top, a leaf tab row for the selected group, a Colors side
