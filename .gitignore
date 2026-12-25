@@ -10,3 +10,7 @@
 # OS cruft
 Thumbs.db
 Desktop.ini
+
+# Tool output
+graphify-out/
+*.log
